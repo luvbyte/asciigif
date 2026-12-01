@@ -7,36 +7,17 @@ body {
   min-height: 100vh;
   background: #09090b;
   color: #fafafa;
-  font-family: system-ui, sans-serif;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 
 .app {
   max-width: 1000px;
-  margin: auto;
-  padding: 24px 16px;
 }
 
-header {
-  margin-bottom: 24px;
-}
-
-h1 {
-  margin: 0 0 8px;
-  font-size: clamp(26px, 5vw, 38px);
-  letter-spacing: -1px;
-}
-
-header p {
-  color: #a1a1aa;
-  margin: 0;
-}
-
-.panel {
+.panel.card {
   background: #18181b;
   border: 1px solid #27272a;
   border-radius: 16px;
-  padding: 18px;
-  margin-bottom: 16px;
 }
 
 .dropzone {
@@ -52,6 +33,7 @@ header p {
   transition:
     border-color 0.2s,
     background 0.2s;
+  background: #121216;
 }
 
 .dropzone:hover,
@@ -71,10 +53,6 @@ header p {
   font-size: 13px;
 }
 
-input[type="file"] {
-  display: none;
-}
-
 .controls {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -91,18 +69,23 @@ input[type="file"] {
   color: #d4d4d8;
 }
 
-input[type="range"],
-select {
-  width: 100%;
-  accent-color: #a78bfa;
+.form-control,
+.form-select {
+  background: #27272a;
+  color: #fafafa;
+  border: 1px solid #3f3f46;
 }
 
-select {
-  padding: 10px;
+.form-control:focus,
+.form-select:focus {
   background: #27272a;
-  color: white;
-  border: 1px solid #3f3f46;
-  border-radius: 8px;
+  color: #fafafa;
+  border-color: #a78bfa;
+  box-shadow: 0 0 0 0.25rem rgba(167, 139, 250, 0.25);
+}
+
+.form-range {
+  accent-color: #a78bfa;
 }
 
 .check {
@@ -117,33 +100,33 @@ select {
   accent-color: #a78bfa;
 }
 
-.buttons {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 18px;
-}
-
-button {
-  border: 0;
-  border-radius: 9px;
-  padding: 12px 18px;
-  cursor: pointer;
+.btn-primary {
   background: #a78bfa;
+  border-color: #a78bfa;
   color: #181020;
   font-weight: 700;
-  font-size: 14px;
 }
 
-button.secondary {
+.btn-primary:hover,
+.btn-primary:focus {
+  background: #9575f0;
+  border-color: #9575f0;
+  color: #181020;
+}
+
+.btn-primary:disabled {
+  opacity: 0.45;
+}
+
+.btn-secondary {
   background: #27272a;
-  color: white;
+  color: #fafafa;
   border: 1px solid #3f3f46;
 }
 
-button:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
+.btn-secondary:hover {
+  background: #3f3f46;
+  color: #fafafa;
 }
 
 .preview {
@@ -164,20 +147,6 @@ button:disabled {
   max-width: 100%;
   height: auto;
   object-fit: contain;
-}
-
-.field input[type="text"] {
-  width: 100%;
-  padding: 12px;
-  background: #27272a;
-  color: white;
-  border: 1px solid #3f3f46;
-  border-radius: 8px;
-}
-
-.field input[type="text"]:focus {
-  outline: 2px solid #a78bfa;
-  outline-offset: 2px;
 }
 
 .status {
@@ -201,9 +170,5 @@ progress {
 @media (max-width: 540px) {
   .controls {
     grid-template-columns: 1fr;
-  }
-
-  .panel {
-    padding: 14px;
   }
 }

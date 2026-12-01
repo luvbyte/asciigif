@@ -85,7 +85,8 @@ Characters are mapped from dark to bright. Experiment with different character s
 ## 🛠️ Built With
 
 - **HTML5** — Application structure and video elements.
-- **CSS3** — Styling and responsive layout.
+- **Bootstrap 5** — Responsive layout and UI components.
+- **CSS3** — Custom styling layered on top of Bootstrap.
 - **JavaScript** — Video processing, ASCII rendering, and GIF generation.
 - **Browser APIs** — Local file selection and media processing.
 
