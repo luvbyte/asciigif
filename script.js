@@ -6,43 +6,89 @@ const canvas = document.createElement("canvas");
 const ctx = canvas.getContext("2d", {
   willReadFrequently: true
 });
+const sampleCanvas = document.createElement("canvas");
+const sampleContext = sampleCanvas.getContext("2d", {
+  willReadFrequently: true
+});
+const quantizeCanvas = document.createElement("canvas");
+const quantizeContext = quantizeCanvas.getContext("2d", {
+  willReadFrequently: true
+});
 
 const ASCII_CHARS =
   " .'`^\",:;Il!i~+_-?][}{1)(|\\/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&8%B@$";
 
 let videoURL = null;
-let gifURL = null;
+let outputURL = null;
 let cancelRequested = false;
 let previewTimer = null;
-
-const fontFamily = "monospace";
+let videoReady = false;
+let isConverting = false;
 
 function setStatus(message) {
   $("status").textContent = message;
 }
 
-// Reset the previous GIF preview and download state.
-function resetGIFPreview() {
-  // Revoke the previous GIF URL to free memory.
-  if (gifURL) {
-    URL.revokeObjectURL(gifURL);
-    gifURL = null;
+function getRecorderMimeType(format) {
+  if (!window.MediaRecorder || !MediaRecorder.isTypeSupported) return "";
+  const candidates =
+    format === "mp4"
+      ? ["video/mp4;codecs=avc1.42E01E", "video/mp4"]
+      : ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"];
+
+  return candidates.find(type => MediaRecorder.isTypeSupported(type)) || "";
+}
+
+function updateFormatSupport() {
+  const canRecord = Boolean(
+    window.MediaRecorder && HTMLCanvasElement.prototype.captureStream
+  );
+  const mp4Available = canRecord && Boolean(getRecorderMimeType("mp4"));
+  const webmAvailable = canRecord && Boolean(getRecorderMimeType("webm"));
+
+  $("format").querySelector('[value="webm"]').disabled = !webmAvailable;
+  $("format").querySelector('[value="mp4"]').disabled = !mp4Available;
+
+  if (!webmAvailable && !mp4Available) {
+    $("formatHelp").textContent = "This browser supports GIF export only.";
+  } else if (!mp4Available) {
+    $("formatHelp").textContent =
+      "Video export uses your browser's built-in encoder; MP4 is unavailable here.";
+  } else if (!webmAvailable) {
+    $("formatHelp").textContent =
+      "Video export uses your browser's built-in encoder; WebM is unavailable here.";
+  } else {
+    $("formatHelp").textContent =
+      "MP4 and WebM availability depends on your browser's built-in encoders.";
   }
 
-  // Restore the default preview placeholder.
+  updateConvertLabel();
+}
+
+function updateConvertLabel() {
+  const format = $("format").value;
+  const label = format === "gif" ? "GIF" : format.toUpperCase();
+  $("convert").textContent = `Generate ${label}`;
+  $("download").textContent = `Download ${label}`;
+  $("download").download = `ascii.${format}`;
+  $("convert").disabled = !videoReady || $("format").selectedOptions[0].disabled;
+}
+
+function resetOutputPreview() {
+  if (outputURL) {
+    URL.revokeObjectURL(outputURL);
+    outputURL = null;
+  }
+
   $("gifPreview").replaceChildren();
 
   const placeholder = document.createElement("span");
   placeholder.className = "muted";
-  placeholder.textContent = "Your GIF will appear here.";
-
+  placeholder.textContent = "Your generated animation will appear here.";
   $("gifPreview").appendChild(placeholder);
 
-  // Clear the previous download link.
   $("download").removeAttribute("href");
   $("download").classList.add("hidden");
-
-  // Reset progress.
   $("progress").value = 0;
 }
 
@@ -50,32 +96,49 @@ function updateLabels() {
   $("widthValue").textContent = $("width").value;
   $("fontValue").textContent = $("fontSize").value;
   $("fpsValue").textContent = $("fps").value;
+  $("contrastValue").textContent =
+    `${(Number($("contrast").value) / 100).toFixed(1)}×`;
 }
 
-["width", "fontSize", "fps"].forEach(id => {
+["width", "fontSize", "fps", "contrast"].forEach(id => {
   $(id).addEventListener("input", updateLabels);
 });
 
-["colored", "invert", "asciiSet"].forEach(id => {
-  $(id).addEventListener(id === "asciiSet" ? "input" : "change", renderPreview);
+["width", "fontSize", "colored", "invert", "asciiSet", "contrast", "background"].forEach(id => {
+  $(id).addEventListener(
+    id === "width" || id === "fontSize" || id === "contrast" || id === "asciiSet"
+      ? "input"
+      : "change",
+    renderPreview
+  );
 });
 
+updateFormatSupport();
+
 function loadVideo(file) {
+  if (isConverting) {
+    setStatus("Wait for the current export to finish or cancel it first.");
+    return;
+  }
+
   if (!file || !file.type.startsWith("video/")) {
     setStatus("Please select a supported video file.");
     return;
   }
 
+  videoReady = false;
+  updateConvertLabel();
+  resetOutputPreview();
   if (videoURL) URL.revokeObjectURL(videoURL);
 
   videoURL = URL.createObjectURL(file);
   video.src = videoURL;
 
   $("fileTitle").textContent = file.name;
-  $("convert").disabled = true;
 
   video.onloadedmetadata = () => {
-    $("convert").disabled = false;
+    videoReady = true;
+    updateConvertLabel();
 
     setStatus(
       `Video: ${video.videoWidth} × ${video.videoHeight} · ` +
@@ -119,12 +182,8 @@ function getDimensions() {
   const width = Number($("width").value);
   const fontSize = Number($("fontSize").value);
 
-  const temp = document.createElement("canvas");
-  const tempctx = temp.getContext("2d");
-
-  tempctx.font = `${fontSize}px monospace`;
-
-  const charWidth = tempctx.measureText("M").width;
+  ctx.font = `${fontSize}px monospace`;
+  const charWidth = ctx.measureText("M").width;
   const charHeight = fontSize * 1.2;
 
   const height = Math.max(
@@ -148,23 +207,18 @@ function renderASCII(source) {
   const fontSize = Number($("fontSize").value);
   const colored = $("colored").checked;
   const invert = $("invert").checked;
+  const contrast = Number($("contrast").value) / 100;
+  const background = $("background").value;
 
   const customChars = $("asciiSet").value;
   const charsToUse = [...customChars].length
     ? [...customChars]
     : [...ASCII_CHARS];
 
-  const offscreen = document.createElement("canvas");
-  offscreen.width = width;
-  offscreen.height = height;
-
-  const offctx = offscreen.getContext("2d", {
-    willReadFrequently: true
-  });
-
-  offctx.drawImage(source, 0, 0, width, height);
-
-  const pixels = offctx.getImageData(0, 0, width, height).data;
+  sampleCanvas.width = width;
+  sampleCanvas.height = height;
+  sampleContext.drawImage(source, 0, 0, width, height);
+  const pixels = sampleContext.getImageData(0, 0, width, height).data;
 
   const outputWidth = Math.ceil(width * charWidth);
   const outputHeight = Math.ceil(height * charHeight);
@@ -172,13 +226,11 @@ function renderASCII(source) {
   canvas.width = outputWidth;
   canvas.height = outputHeight;
 
-  ctx.fillStyle = "#000";
+  ctx.fillStyle = background;
   ctx.fillRect(0, 0, outputWidth, outputHeight);
 
   ctx.font = `${fontSize}px monospace`;
   ctx.textBaseline = "top";
-
-  let text = "";
 
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
@@ -188,7 +240,9 @@ function renderASCII(source) {
       const g = pixels[i + 1];
       const b = pixels[i + 2];
 
-      let brightness = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      let brightness =
+        (0.2126 * r + 0.7152 * g + 0.0722 * b - 128) * contrast + 128;
+      brightness = Math.max(0, Math.min(255, brightness));
 
       if (invert) brightness = 255 - brightness;
 
@@ -204,18 +258,14 @@ function renderASCII(source) {
         : `rgb(${brightness | 0},${brightness | 0},${brightness | 0})`;
 
       ctx.fillText(char, x * charWidth, y * charHeight);
-
-      text += char;
     }
-
-    text += "\n";
   }
 
-  return canvas.toDataURL("image/png");
+  return canvas;
 }
 
 function renderPreview() {
-  if (!video.videoWidth || video.readyState < 2) return;
+  if (isConverting || !video.videoWidth || video.readyState < 2) return;
 
   clearTimeout(previewTimer);
 
@@ -381,17 +431,10 @@ function encodeGIF(frames, width, height, delay) {
 }
 
 function quantizeFrame(source, width, height) {
-  const temp = document.createElement("canvas");
-  temp.width = width;
-  temp.height = height;
-
-  const context = temp.getContext("2d", {
-    willReadFrequently: true
-  });
-
-  context.drawImage(source, 0, 0, width, height);
-
-  const rgba = context.getImageData(0, 0, width, height).data;
+  quantizeCanvas.width = width;
+  quantizeCanvas.height = height;
+  quantizeContext.drawImage(source, 0, 0, width, height);
+  const rgba = quantizeContext.getImageData(0, 0, width, height).data;
 
   const indices = new Uint8Array(width * height);
 
@@ -427,6 +470,61 @@ function seekTo(time) {
   });
 }
 
+$("format").addEventListener("change", updateConvertLabel);
+
+async function recordVideo(format, fps, frameCount) {
+  const mimeType = getRecorderMimeType(format);
+  if (!mimeType) {
+    throw new Error(`${format.toUpperCase()} recording is not supported by this browser.`);
+  }
+
+  renderASCII(video);
+  const stream = canvas.captureStream(fps);
+  const recorder = new MediaRecorder(stream, {
+    mimeType,
+    videoBitsPerSecond: format === "mp4" ? 4_000_000 : 6_000_000
+  });
+  const chunks = [];
+  const recording = new Promise((resolve, reject) => {
+    recorder.addEventListener("dataavailable", event => {
+      if (event.data.size) chunks.push(event.data);
+    });
+    recorder.addEventListener("error", event => {
+      reject(event.error || new Error("Video recording failed."));
+    });
+    recorder.addEventListener("stop", () => {
+      resolve(new Blob(chunks, { type: recorder.mimeType || mimeType }));
+    });
+  });
+
+  try {
+    recorder.start();
+    for (let i = 0; i < frameCount; i++) {
+      if (cancelRequested) break;
+
+      const frameStarted = performance.now();
+      const time = Math.min(i / fps, Math.max(0, video.duration - 0.001));
+      await seekTo(time);
+      renderASCII(video);
+
+      $("progress").value = ((i + 1) / frameCount) * 100;
+      setStatus(`Rendering frame ${i + 1} / ${frameCount}`);
+      const remainingFrameTime = 1000 / fps - (performance.now() - frameStarted);
+      if (remainingFrameTime > 0) {
+        await new Promise(resolve => setTimeout(resolve, remainingFrameTime));
+      }
+    }
+
+    if (recorder.state === "recording") recorder.stop();
+    return await recording;
+  } catch (error) {
+    if (recorder.state === "recording") recorder.stop();
+    throw error;
+  } finally {
+    stream.getTracks().forEach(track => track.stop());
+  }
+}
+
 $("cancel").addEventListener("click", () => {
   cancelRequested = true;
   setStatus("Cancelling...");
@@ -435,93 +533,90 @@ $("cancel").addEventListener("click", () => {
 $("convert").addEventListener("click", async () => {
   if (!video.videoWidth) return;
 
-  // Clear the previous GIF as soon as generation starts.
-  resetGIFPreview();
+  resetOutputPreview();
 
   cancelRequested = false;
+  isConverting = true;
 
   $("convert").disabled = true;
   $("cancel").classList.remove("hidden");
   $("progress").classList.remove("hidden");
   $("progress").value = 0;
-  $("download").classList.add("hidden");
 
-  const { width, height } = getDimensions();
-
+  const format = $("format").value;
   const fps = Number($("fps").value);
   const maxDuration = Number($("duration").value);
-
   const duration = Math.min(video.duration, maxDuration || video.duration);
-
   const frameCount = Math.max(1, Math.ceil(duration * fps));
-
   const delay = 1000 / fps;
 
-  const frames = [];
-
   try {
-    for (let i = 0; i < frameCount; i++) {
-      if (cancelRequested) break;
+    let blob;
+    if (format === "gif") {
+      const frames = [];
+      for (let i = 0; i < frameCount; i++) {
+        if (cancelRequested) break;
 
-      const time = Math.min(i / fps, Math.max(0, video.duration - 0.001));
+        const time = Math.min(i / fps, Math.max(0, video.duration - 0.001));
+        await seekTo(time);
+        renderASCII(video);
+        frames.push(quantizeFrame(canvas, canvas.width, canvas.height));
 
-      await seekTo(time);
+        $("progress").value = ((i + 1) / frameCount) * 100;
+        setStatus(`Rendering frame ${i + 1} / ${frameCount}`);
+        await new Promise(resolve => setTimeout(resolve, 0));
+      }
 
-      renderASCII(video);
+      if (cancelRequested) {
+        setStatus("Conversion cancelled.");
+        return;
+      }
+      if (!frames.length) throw new Error("No frames generated.");
 
-      frames.push(quantizeFrame(canvas, canvas.width, canvas.height));
-
-      $("progress").value = ((i + 1) / frameCount) * 100;
-
-      setStatus(`Rendering frame ${i + 1} / ${frameCount}`);
-
-      // Yield to the browser between frames.
-      await new Promise(resolve => setTimeout(resolve, 0));
+      setStatus("Encoding GIF...");
+      blob = new Blob(
+        [encodeGIF(frames, canvas.width, canvas.height, delay)],
+        { type: "image/gif" }
+      );
+    } else {
+      blob = await recordVideo(format, fps, frameCount);
+      if (cancelRequested) {
+        setStatus("Conversion cancelled.");
+        return;
+      }
     }
 
-    if (cancelRequested) {
-      setStatus("Conversion cancelled.");
-      return;
+    outputURL = URL.createObjectURL(blob);
+    const preview = format === "gif"
+      ? document.createElement("img")
+      : document.createElement("video");
+    preview.src = outputURL;
+    preview.alt = format === "gif" ? "Generated ASCII GIF" : "Generated ASCII video";
+    if (preview instanceof HTMLVideoElement) {
+      preview.controls = true;
+      preview.loop = true;
+      preview.muted = true;
+      preview.autoplay = true;
+      preview.playsInline = true;
     }
 
-    if (!frames.length) {
-      throw new Error("No frames generated.");
-    }
-
-    setStatus("Encoding GIF...");
-
-    const gif = encodeGIF(frames, canvas.width, canvas.height, delay);
-
-    const blob = new Blob([gif], {
-      type: "image/gif"
-    });
-
-    if (gifURL) URL.revokeObjectURL(gifURL);
-
-    gifURL = URL.createObjectURL(blob);
-
-    const img = document.createElement("img");
-    img.src = gifURL;
-    img.alt = "Generated ASCII GIF";
-
-    $("gifPreview").replaceChildren(img);
-
-    $("download").href = gifURL;
-    $("download").download = "ascii.gif";
+    $("gifPreview").replaceChildren(preview);
+    $("download").href = outputURL;
     $("download").classList.remove("hidden");
 
     setStatus(
-      `Done! ${frames.length} frames · ` +
+      `Done! ${frameCount} frames · ` +
         `${(blob.size / 1024 / 1024).toFixed(2)} MB`
     );
   } catch (error) {
     console.error(error);
     setStatus(`Error: ${error.message}`);
   } finally {
-    $("convert").disabled = false;
     $("cancel").classList.add("hidden");
     $("progress").classList.add("hidden");
     cancelRequested = false;
+    isConverting = false;
+    updateConvertLabel();
   }
 });
 

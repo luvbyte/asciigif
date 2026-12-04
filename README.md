@@ -2,7 +2,7 @@
 
 **Turn videos into animated ASCII art — right in your browser.**
 
-ASCII GIF Studio is a lightweight, browser-based tool that transforms videos into animated ASCII GIFs. Customize the characters, colors, resolution, font size, and frame rate to create your own text-based animations.
+ASCII GIF Studio is a lightweight, browser-based tool that transforms videos into animated ASCII art. Customize the characters, colors, contrast, resolution, font size, frame rate, and export format.
 
 [**Try it online →**](https://asciigif.vercel.app/)
 
@@ -16,7 +16,8 @@ ASCII GIF Studio is a lightweight, browser-based tool that transforms videos int
 - 🔎 **Font Size Control** — Fine-tune the appearance of your generated artwork.
 - 🎞️ **FPS Control** — Adjust the output frame rate for smoother or smaller animations.
 - ⏱️ **Duration Limits** — Generate clips from a few seconds or process the entire video.
-- 📥 **GIF Export** — Preview and download your generated animation.
+- 📥 **Multiple Export Formats** — Export animated GIF, WebM, or MP4 when supported by your browser.
+- 🎚️ **Contrast and Background Controls** — Fine-tune brightness mapping and choose an output background.
 - 📱 **Responsive Interface** — Use the tool on desktop or mobile browsers.
 - 🔒 **Browser-Based Processing** — Work with local video files without uploading them to a dedicated conversion server.
 
@@ -56,11 +57,12 @@ Then visit [http://localhost:8000](http://localhost:8000).
 
 1. Open ASCII GIF Studio.
 2. Drop a video into the upload area or select one from your device.
-3. Customize the ASCII characters, duration, output width, font size, and FPS.
+3. Customize the ASCII characters, duration, output width, font size, contrast, background, and FPS.
 4. Enable **Colored ASCII** to retain the source video's colors.
 5. Enable **Invert Brightness** to reverse the brightness mapping.
-6. Click **Generate GIF** and wait for the conversion to finish.
-7. Preview your animation and click **Download GIF** to save it.
+6. Choose GIF, WebM, or MP4 as the export format. Video formats are available only when supported by your browser's built-in media recorder.
+7. Click **Generate** and wait for the conversion to finish.
+8. Preview your animation and click **Download** to save it.
 
 ## ⚙️ Customization
 
@@ -71,6 +73,9 @@ Then visit [http://localhost:8000](http://localhost:8000).
 | ASCII Width | Adjust the horizontal detail of the output. |
 | Font Size | Change the size of the ASCII characters. |
 | Output FPS | Control the number of frames generated per second. |
+| Contrast | Adjust the contrast used to map pixels to ASCII characters. |
+| Background | Choose the background color behind the characters. |
+| Export Format | Select GIF, WebM, or MP4 when the browser supports the encoder. |
 | Colored ASCII | Generate colored rather than monochrome ASCII artwork. |
 | Invert Brightness | Reverse the mapping between brightness and characters. |
 
@@ -85,8 +90,7 @@ Characters are mapped from dark to bright. Experiment with different character s
 ## 🛠️ Built With
 
 - **HTML5** — Application structure and video elements.
-- **Bootstrap 5** — Responsive layout and UI components.
-- **CSS3** — Custom styling layered on top of Bootstrap.
+- **CSS3** — Responsive application layout and styling.
 - **JavaScript** — Video processing, ASCII rendering, and GIF generation.
 - **Browser APIs** — Local file selection and media processing.
 
@@ -104,7 +108,7 @@ asciigif/
 
 ASCII GIF Studio is designed for modern browsers with support for HTML5 video and the browser APIs required by the application.
 
-Supported video formats depend on the browser and operating system. MP4, WebM, and MOV may work when the browser supports the specific codecs used by the file.
+Supported input video formats depend on the browser and operating system. MP4, WebM, and MOV may work when the browser supports the specific codecs used by the file. GIF export is always available; WebM and MP4 export require a compatible `MediaRecorder` encoder and are disabled when unavailable.
 
 Long or high-resolution videos may require more processing time and memory.
 
